@@ -1658,6 +1658,8 @@ bool stratum_configure_version_rolling(struct stratum_ctx *sctx)
 		goto unsupported;
 
 	mask = strtoul(json_string_value(maskval), NULL, 16);
+	/* Keep the leading hexadecimal digit of the block version unchanged. */
+	mask &= 0x0fffffffUL;
 	if (!mask)
 		goto unsupported;
 
