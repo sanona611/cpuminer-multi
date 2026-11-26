@@ -2319,7 +2319,7 @@ static void setup_random_nonce_chunk(int thr_id, uint32_t *nonceptr,
 	uint32_t *end_nonce, uint32_t *random_chunk_start,
 	bool *chunk_reaches_range_end)
 {
-	const bool limited_range = opt_randomize && opt_nonce_range > 0;
+	const bool limited_range = opt_randomize && opt_nonce_range >= 0;
 	const uint32_t start_nonce = limited_range
 		? (uint32_t)((opt_nonce_range / (uint64_t)opt_n_threads) * (uint64_t)thr_id)
 		: 0xffffffffU / opt_n_threads * thr_id;
@@ -2338,8 +2338,23 @@ static void setup_random_nonce_chunk(int thr_id, uint32_t *nonceptr,
 		? mt19937_random_nonce(thr_id, start_nonce, random_end_nonce)
 		: system_random_nonce(start_nonce, random_end_nonce);
 	*random_chunk_start = *nonceptr;
-	span = opt_randomize_span ? (uint64_t)opt_randomize_span
-		: (uint64_t)thr_hashrates[thr_id];
+	if (opt_randomize_span) {
+		span = (uint64_t)opt_randomize_span;
+	} else if (thr_hashrates[thr_id] >= 1.0) {
+		/* Use the measured per-thread hashrate once it is available. */
+		span = (uint64_t)thr_hashrates[thr_id];
+	} else {
+		/*
+		 * The first random chunk is created before the first scanhash
+		 * measurement, so thr_hashrates[thr_id] is still zero. Use a
+		 * non-zero startup estimate instead of creating an empty chunk.
+		 */
+		span = (opt_n_threads == 1)
+			? 3579139ULL
+			: 7158278ULL / (uint64_t)opt_n_threads;
+		if (!span)
+			span = 1;
+	}
 	requested_end = (uint64_t)*nonceptr + span;
 
 	/*
