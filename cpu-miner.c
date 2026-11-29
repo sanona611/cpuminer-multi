@@ -4078,7 +4078,7 @@ static void parse_cmdline(int argc, char *argv[])
 			break;
 
 		parse_arg(key, optarg);
-		if ((key == 1064 || key == 1024 || key == 1025) && optind < argc && argv[optind][0] != '-' &&
+		if ((key == 1064 || key == 1070 || key == 1024 || key == 1025) && optind < argc && argv[optind][0] != '-' &&
 		    argv[optind][0] >= '0' && argv[optind][0] <= '9') {
 			parse_arg(key, argv[optind]);
 			optind++;
