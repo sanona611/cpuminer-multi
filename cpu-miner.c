@@ -544,7 +544,7 @@ Options:\n\
                           long polling is unavailable, in seconds (default: 5)\n\
       --randomize [N]      Randomize scan start using system entropy; optional N sets range width\n\
       --randomize-mt [N] Randomize scan start using Mersenne Twister; optional N sets range width\n\
-      --nonce-range N   Limit the nonce space per thread (only affects --randomize)\n\
+      --nonce-range N   Limit the nonce space per thread (takes precedence over --randomize)\n\
        --e2max N          Set the required per-thread extranonce2 maximum in randomize mode;\n\
                           each thread cycles independently from 0 through N, then wraps to 0\n\
                           (N is required; only affects --randomize)\n\
@@ -2315,17 +2315,23 @@ static bool wanna_mine(int thr_id)
 	return state;
 }
 
+static void get_thread_nonce_range(int thr_id, uint32_t *start_nonce,
+	uint32_t *end_nonce)
+{
+	uint64_t per_thread = opt_nonce_range
+		? opt_nonce_range / (uint64_t)opt_n_threads
+		: 0xffffffffULL / (uint64_t)opt_n_threads;
+
+	*start_nonce = (uint32_t)(per_thread * (uint64_t)thr_id);
+	*end_nonce = (uint32_t)(per_thread * (uint64_t)(thr_id + 1) - 0x20);
+}
+
 static void setup_random_nonce_chunk(int thr_id, uint32_t *nonceptr,
 	uint32_t *end_nonce, uint32_t *random_chunk_start,
 	bool *chunk_reaches_range_end)
 {
-	const bool limited_range = opt_randomize && opt_nonce_range >= 0;
-	const uint32_t start_nonce = limited_range
-		? (uint32_t)((opt_nonce_range / (uint64_t)opt_n_threads) * (uint64_t)thr_id)
-		: 0xffffffffU / opt_n_threads * thr_id;
-	const uint32_t thread_end_nonce = limited_range
-		? (uint32_t)((opt_nonce_range / (uint64_t)opt_n_threads) * (uint64_t)(thr_id + 1) - 0x20)
-		: 0xffffffffU / opt_n_threads * (thr_id + 1) - 0x20;
+	uint32_t start_nonce, thread_end_nonce;
+	get_thread_nonce_range(thr_id, &start_nonce, &thread_end_nonce);
 	uint32_t random_end_nonce = thread_end_nonce;
 	uint64_t requested_end;
 	uint64_t span;
@@ -2374,7 +2380,8 @@ static void *miner_thread(void *userdata)
 	int thr_id = mythr->id;
 	struct work work;
 	uint32_t max_nonce;
-	uint32_t end_nonce = 0xffffffffU / opt_n_threads * (thr_id + 1) - 0x20;
+	uint32_t end_nonce;
+	uint32_t thread_start_nonce;
 	bool random_chunk_reaches_range_end = false;
 	bool nonce_initialized = false;
 	uint32_t random_chunk_start = 0;
@@ -2390,6 +2397,7 @@ static void *miner_thread(void *userdata)
 	int i;
 
 	memset(&work, 0, sizeof(work));
+	get_thread_nonce_range(thr_id, &thread_start_nonce, &end_nonce);
 
 	/* Set worker threads to nice 19 and then preferentially to SCHED_IDLE
 	 * and if that fails, then SCHED_BATCH. No need for this to be an
@@ -2608,9 +2616,7 @@ static void *miner_thread(void *userdata)
 				nonceptr = (uint32_t*) (((char*)work.data) + nonce_oft);
 	
 				if (!nonce_initialized || nonce_exhausted) {
-					const uint32_t start_nonce =
-						0xffffffffU / opt_n_threads * thr_id;
-					*nonceptr = start_nonce;
+					*nonceptr = thread_start_nonce;
 					nonce_initialized = true;
 					if (opt_debug)
 						applog(LOG_DEBUG,
@@ -2628,8 +2634,7 @@ static void *miner_thread(void *userdata)
 			work_free(&work);
 			work_copy(&work, &g_work);
 			nonceptr = (uint32_t*) (((char*)work.data) + nonce_oft);
-			const uint32_t start_nonce = 0xffffffffU / opt_n_threads * thr_id;
-			*nonceptr = start_nonce;
+			*nonceptr = thread_start_nonce;
 			if (opt_randomize)
 				setup_random_nonce_chunk(thr_id, nonceptr, &end_nonce,
 					&random_chunk_start, &random_chunk_reaches_range_end);
@@ -4129,9 +4134,9 @@ int main(int argc, char *argv[]) {
 	if (!opt_n_threads)
 		opt_n_threads = 1;
 
-	if (opt_randomize && opt_nonce_range &&
+	if (opt_nonce_range &&
 	    opt_nonce_range / (uint64_t)opt_n_threads <= 0x20) {
-		fprintf(stderr, "--nonce-range must provide more than 32 nonce values per thread when used with --randomize\n");
+		fprintf(stderr, "--nonce-range must provide more than 32 nonce values per thread\n");
 		show_usage_and_exit(1);
 	}
 
