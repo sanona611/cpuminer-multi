@@ -2696,7 +2696,7 @@ static void *miner_thread(void *userdata)
 				timeroll_initialized = true;
 			} else if (nonce_exhausted_now) {
 				/* Cycle through [pool nTime, pool nTime + 3600], then wrap. */
-				timeroll_offset = timeroll_offset >= 3600 ? 0 : timeroll_offset + 1;
+				timeroll_offset = timeroll_offset >= 60 ? 0 : timeroll_offset + 1;
 			}
 			work.data[17] = swab32(swab32(timeroll_start) + timeroll_offset);
 		}
