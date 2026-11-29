@@ -363,6 +363,7 @@ bool opt_vroll = false;
 int opt_vroll_interval = 0;
 bool opt_nonce_static_vroll = false;
 bool opt_timeroll = false;
+int opt_timeroll_interval = 0;
 bool want_longpoll = true;
 bool have_longpoll = false;
 bool have_gbt = true;
@@ -566,7 +567,7 @@ Options:\n\
       --shareinfo       show accepted share thread/nonce/E1/E2/time/version info in hex\n\
       --shareinfo-decimal show accepted share info with numeric fields in decimal\n\
       --vroll[=N]       enable version rolling; optional N sets interval in seconds\n\
-      --timeroll        roll SHA-256d nTime through a 3600-second per-thread window\n\
+      --timeroll[=N]   roll SHA-256d nTime every N seconds; without N, roll at nonce-range exhaustion\n\
        --nonce-static-vroll hold each random nonce chunk while cycling allowed versions\n\
 \n\
       --nonce-continue  preserve each thread nonce cursor across Stratum jobs\n\
@@ -618,7 +619,7 @@ static struct option const options[] = {
 	{ "shareinfo-decimal", 0, NULL, 1069 },
 	{ "nonce-continue", 0, NULL, 1065 },
 	{ "vroll", 2, NULL, 1064 },
-	{ "timeroll", 0, NULL, 1070 },
+	{ "timeroll", 2, NULL, 1070 },
 	{ "nonce-static-vroll", 0, NULL, 1067 },
 	{ "diff-factor", 1, NULL, 'f' },
 	{ "diff", 1, NULL, 'f' }, // deprecated (alias)
@@ -2425,6 +2426,7 @@ static void *miner_thread(void *userdata)
 	uint32_t timeroll_start = 0;
 	uint32_t timeroll_pool_ntime = 0;
 	uint32_t timeroll_offset = 0;
+	time_t timeroll_last_update = 0;
 	bool timeroll_initialized = false;
 	char *timeroll_job_id = NULL;
 	time_t tm_rate_log = 0;
@@ -2693,10 +2695,17 @@ static void *miner_thread(void *userdata)
 				timeroll_start = g_work.data[17];
 				timeroll_pool_ntime = g_work.data[17];
 				timeroll_offset = 0;
+				timeroll_last_update = time(NULL);
 				timeroll_initialized = true;
+			} else if (opt_timeroll_interval > 0) {
+				time_t now = time(NULL);
+				if (now >= timeroll_last_update + opt_timeroll_interval) {
+					timeroll_offset = timeroll_offset >= 3600 ? 0 : timeroll_offset + 1;
+					timeroll_last_update = now;
+				}
 			} else if (nonce_exhausted_now) {
-				/* Cycle through [pool nTime, pool nTime + 3600], then wrap. */
-				timeroll_offset = timeroll_offset >= 60 ? 0 : timeroll_offset + 1;
+				/* Default mode: advance nTime when this thread exhausts its nonce range. */
+				timeroll_offset = timeroll_offset >= 3600 ? 0 : timeroll_offset + 1;
 			}
 			work.data[17] = swab32(swab32(timeroll_start) + timeroll_offset);
 		}
@@ -3893,6 +3902,18 @@ void parse_arg(int key, char *arg)
 		break;
 	case 1070:
 		opt_timeroll = true;
+		opt_timeroll_interval = 0;
+		if (arg && *arg) {
+			char *endp = NULL;
+			long interval;
+			errno = 0;
+			interval = strtol(arg, &endp, 10);
+			if (errno || endp == arg || *endp != '\0' || interval <= 0 || interval > INT_MAX) {
+				fprintf(stderr, "invalid --timeroll interval: %s\n", arg);
+				show_usage_and_exit(1);
+			}
+			opt_timeroll_interval = (int)interval;
+		}
 		break;
 	case 1016:			/* --coinbase-addr */
 		pk_script_size = address_to_script(pk_script, sizeof(pk_script), arg);
