@@ -120,6 +120,33 @@ Enable debug output.
 \fB\-h\fR, \fB\-\-help\fR
 Print a help message and exit.
 .TP
+\fB\-\-vroll[=N]\fR
+Enable Stratum version rolling for SHA-256d work. Without N, versions are
+rolled when the thread exhausts its nonce range; with N, the version is
+changed at intervals of N seconds.
+.TP
+\fB\-\-timeroll[=N]\fR
+Enable Stratum nTime rolling for SHA-256d work. Without N, nTime is advanced
+when the thread exhausts its nonce range; with N, it is advanced every N
+seconds. Each mining thread maintains its own rolling state.
+.TP
+\fB\-\-nonce-static-vroll\fR
+Keep each randomized nonce chunk fixed while cycling through the versions
+allowed by Stratum version rolling.
+.TP
+\fB\-\-nonce-range\fR=\fIN\fR
+Limit the nonce search range to N nonce values per thread. The available
+range is divided among mining threads; this option takes precedence over
+\fB\-\-randomize\fR.
+.TP
+\fB\-\-shareinfo\fR
+Print details for each accepted share, including thread ID, nonce, extranonce,
+nTime and version, in hexadecimal.
+.TP
+\fB\-\-nonce-continue\fR
+Preserve each thread's nonce cursor across new Stratum jobs instead of
+restarting its nonce scan from the beginning.
+.TP
 \fB\-\-no\-gbt\fR
 Do not use the getblocktemplate RPC method.
 .TP
