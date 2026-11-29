@@ -2337,7 +2337,7 @@ static void setup_random_nonce_chunk(int thr_id, uint32_t *nonceptr,
 	uint64_t span;
 
 	/* In limited-range mode, end_nonce is an exclusive scan boundary. */
-	if (limited_range && random_end_nonce > start_nonce)
+	if (opt_nonce_range && random_end_nonce > start_nonce)
 		random_end_nonce--;
 
 	*nonceptr = opt_randomize_mt
