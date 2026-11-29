@@ -2374,6 +2374,43 @@ static void setup_random_nonce_chunk(int thr_id, uint32_t *nonceptr,
 	*end_nonce = (uint32_t)requested_end;
 }
 
+/*
+ * Compare a worker's private Stratum work with the pool work. Version and
+ * nTime may be rolled independently by each thread, so those fields must not
+ * make an otherwise unchanged job look like new work and reset its nonce.
+ * Pool changes to version/nTime are handled by the per-thread roll state.
+ */
+static bool thread_work_matches_global(const struct work *work,
+	int wkcmp_offset, int wkcmp_sz)
+{
+	bool version_is_rolled = opt_vroll && stratum.version_rolling;
+	bool time_is_rolled = opt_timeroll && opt_algo == ALGO_SHA256D;
+
+	if (have_stratum && opt_algo == ALGO_SHA256D &&
+	    (version_is_rolled || time_is_rolled) && !jsonrpc_2) {
+		if ((work->job_id || g_work.job_id) &&
+		    (!work->job_id || !g_work.job_id ||
+		     strcmp(work->job_id, g_work.job_id) != 0))
+			return false;
+		if (memcmp(&work->data[1], &g_work.data[1],
+			   16 * sizeof(uint32_t)) != 0 ||
+		    work->data[18] != g_work.data[18])
+			return false;
+		if (!version_is_rolled && work->data[0] != g_work.data[0])
+			return false;
+		if (!time_is_rolled && work->data[17] != g_work.data[17])
+			return false;
+		return true;
+	}
+
+	return memcmp(&work->data[wkcmp_offset],
+		      &g_work.data[wkcmp_offset], wkcmp_sz) == 0 &&
+		(jsonrpc_2
+		 ? memcmp(((const uint8_t *)work->data) + 43,
+			  ((const uint8_t *)g_work.data) + 43, 33) == 0
+		 : true);
+}
+
 static void *miner_thread(void *userdata)
 {
 	struct thr_info *mythr = (struct thr_info *) userdata;
@@ -2548,9 +2585,9 @@ static void *miner_thread(void *userdata)
 				}
 				thread_work_regenerated = true;
 			} else {
-				regen_work = regen_work || ( nonce_exhausted_now
-					&& !( memcmp(&work.data[wkcmp_offset], &g_work.data[wkcmp_offset], wkcmp_sz) ||
-					 jsonrpc_2 ? memcmp(((uint8_t*) work.data) + 43, ((uint8_t*) g_work.data) + 43, 33) : 0));
+				regen_work = regen_work ||
+					(nonce_exhausted_now &&
+					 thread_work_matches_global(&work, wkcmp_offset, wkcmp_sz));
 				if (regen_work) {
 					stratum_gen_work(&stratum, &g_work, false);
 				}
@@ -2601,8 +2638,7 @@ static void *miner_thread(void *userdata)
 			++(*nonceptr);
 			nonce_initialized = true;
 		}
-		else if (memcmp(&work.data[wkcmp_offset], &g_work.data[wkcmp_offset], wkcmp_sz) ||
-			jsonrpc_2 ? memcmp(((uint8_t*) work.data) + 43, ((uint8_t*) g_work.data) + 43, 33) : 0)
+		else if (!thread_work_matches_global(&work, wkcmp_offset, wkcmp_sz))
 		{
 			if (opt_nonce_continue && !opt_randomize) {
 	
