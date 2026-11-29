@@ -179,6 +179,27 @@ Usage instructions
 ==================
 Run `cpuminer --help` to see options.
 
+### Nonce and header rolling options
+
+- `--vroll[=N]`: Enable Stratum version rolling for SHA-256d. Without N,
+  each thread advances the version when it exhausts its nonce range. With N,
+  it advances the version every N seconds.
+- `--timeroll[=N]`: Enable Stratum nTime rolling for SHA-256d. Without N,
+  each thread advances nTime when it exhausts its nonce range. With N, it
+  advances nTime every N seconds. Both options accept a separated numeric
+  argument (for example, `--timeroll 10`) or the equals form
+  (`--timeroll=10`).
+- `--nonce-static-vroll`: Keep each randomized nonce chunk fixed while
+  cycling through the versions permitted by Stratum version rolling.
+- `--nonce-range N`: Restrict the nonce search space to N values per thread.
+  The range is divided among threads, and this option takes precedence over
+  `--randomize`.
+- `--shareinfo`: Print accepted-share details (thread, nonce, extranonce,
+  nTime and version) in hexadecimal.
+- `--nonce-continue`: Preserve each thread's nonce cursor across new Stratum
+  jobs instead of restarting the scan from the beginning.
+
+
 ### Connecting through a proxy
 
 Use the `--proxy` option.
